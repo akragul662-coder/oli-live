@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#1E1B3A">
 <title>ஒளி Live</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Tamil:wght@400;600;800&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <style>
@@ -22,6 +25,7 @@ main,#auth{max-width:520px;margin:auto;padding:12px}
 button{font:inherit;cursor:pointer;border:0;border-radius:10px;padding:10px 14px;background:var(--ink);color:#fff;font-weight:600}
 button.lamp{background:var(--lamp);color:var(--ink)}button.t{background:none;color:var(--mute);padding:2px 0;font-weight:400}
 input[type=text],input[type=email],input[type=password]{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;font:inherit;margin:6px 0}
+select{width:100%;padding:12px;border:1px solid var(--line);border-radius:10px;font:inherit;margin:6px 0;background:#fff}
 .av{width:42px;height:42px;border-radius:50%;background:#D9D4F0 center/cover;display:flex;align-items:center;justify-content:center;font-weight:800;position:relative;flex:none}
 .av i{position:absolute;right:0;bottom:0;width:12px;height:12px;border-radius:50%;background:#22C55E;border:2px solid #fff;box-shadow:0 0 8px #22C55E}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
@@ -44,6 +48,7 @@ nav button.on{color:var(--ink);box-shadow:inset 0 3px 0 var(--lamp)}
   <h2>வணக்கம்!</h2>
   <p class="note">உள்நுழைய அல்லது புதிய கணக்கு உருவாக்குங்கள்.</p>
   <input type="text" id="nm" placeholder="உங்கள் பெயர் (புதிய கணக்குக்கு மட்டும்)">
+  <select id="gn"><option value="">நீங்கள்?</option><option value="female">பெண்</option><option value="male">ஆண்</option></select>
   <input type="email" id="em" placeholder="மின்னஞ்சல்">
   <input type="password" id="pw" placeholder="கடவுச்சொல் (6 எழுத்துகளுக்கு மேல்)">
   <label class="note"><input type="checkbox" id="adult"> எனக்கு 18 வயது அல்லது அதற்கு மேல்</label>
@@ -75,13 +80,27 @@ nav button.on{color:var(--ink);box-shadow:inset 0 3px 0 var(--lamp)}
       <button onclick="logout()">வெளியேறு</button>
     </div>
     <input id="pf" type="file" accept="image/*" hidden>
+    <div class="card" style="padding:12px">
+      <b>🪙 நாணயம்: <span id="coins">0</span></b>
+      <p class="note">1 நாணயம் = ₹1. வீடியோ அழைப்பு (விரைவில்) நிமிடத்துக்கு 2 நாணயம்.</p>
+      <button class="lamp" onclick="$('buy').hidden=!$('buy').hidden">நாணயம் வாங்கு</button>
+      <div id="buy" hidden>
+        <p class="note">⚠️ எச்சரிக்கை: நாணயங்களை பணமாக திரும்பப் பெற முடியாது. கீழே காட்டிய QR-க்கு மட்டுமே பணம் அனுப்புங்கள். அனுப்பும் முன் தொகையை சரிபாருங்கள். சரிபார்த்த பின்னரே நாணயம் சேரும். தனிப்பட்ட முறையில் யாராவது பணம் கேட்டால் நம்ப வேண்டாம், புகார் செய்யுங்கள்.</p>
+        <img id="qr" src="qr.png" style="width:100%;max-width:260px" onerror="this.replaceWith(document.createTextNode('QR விரைவில் சேர்க்கப்படும்'))">
+        <input type="text" id="amt" placeholder="செலுத்திய தொகை (₹)" inputmode="numeric">
+        <button onclick="$('proof').click()">பணம் செலுத்திய screenshot-ஐ அனுப்பு</button>
+        <input id="proof" type="file" accept="image/*" hidden>
+        <p class="note" id="mytop"></p>
+      </div>
+    </div>
     <p class="note">பெயரில் தொலைபேசி எண் வைக்க முடியாது. செய்திகளிலும் எண்கள் அனுப்ப முடியாது.</p>
   </section>
 </main>
 
 <div id="chat" hidden>
-  <header><button class="t" style="color:#fff" onclick="closeChat()">←</button><span id="cname"></span></header>
+  <header><button class="t" style="color:#fff" onclick="closeChat()">←</button><span id="cname"></span><button class="t" style="color:#fff;margin-left:auto" onclick="openGifts()">🎁</button></header>
   <div id="msgs"></div>
+  <div id="gifts" class="row" style="padding:10px;margin:0" hidden></div>
   <div class="row" style="padding:10px;margin:0"><input type="text" id="msg" placeholder="செய்தி எழுதுங்கள்" style="flex:1;margin:0"><button class="lamp" onclick="send()">அனுப்பு</button></div>
 </div>
 
@@ -108,7 +127,8 @@ async function signup(){
   const email=$("em").value.trim(),pw=$("pw").value,name=$("nm").value.trim();
   if(!$("adult").checked)return toast("18 வயதுக்கு மேல் என்பதை உறுதி செய்யுங்கள்");
   if(badName(name))return toast("பெயர் 2 முதல் 30 எழுத்துகள். தொலைபேசி எண் வேண்டாம்");
-  localStorage.pname=name;localStorage.adult="1";
+  const gn=$("gn").value;if(!gn)return toast("பாலினத்தை தேர்ந்தெடுங்கள்");
+  localStorage.gender=gn;localStorage.pname=name;localStorage.adult="1";
   const {error}=await sb.auth.signUp({email,password:pw});
   if(error)return toast(error.message);
   start();
@@ -126,11 +146,13 @@ async function start(){
   me=user;
   let {data:p}=await sb.from("profiles").select("*").eq("id",me.id).maybeSingle();
   if(!p){
-    const r=await sb.from("profiles").insert({id:me.id,name:localStorage.pname||"பயனர்",is_adult:localStorage.adult==="1"}).select().single();
+    const r=await sb.from("profiles").insert({id:me.id,name:localStorage.pname||"பயனர்",is_adult:localStorage.adult==="1",gender:localStorage.gender||null}).select().single();
     if(r.error)return toast("சுயவிவரம் உருவாகவில்லை: "+r.error.message);
     p=r.data;
   }
   mp=p;
+  if(!mp.gender){const g=localStorage.gender||(confirm("நீங்கள் பெண்ணா? (சரி = பெண், ரத்து = ஆண்)")?"female":"male");const u=await sb.from("profiles").update({gender:g}).eq("id",me.id);if(!u.error)mp.gender=g}
+  if(!mp.free_claimed){const r=await sb.rpc("claim_free_coins");if(r.data>0)toast("🎉 "+r.data+" இலவச நாணயம் கிடைத்தது!")}
   const b=await sb.from("blocks").select("blocked").eq("blocker",me.id);
   blocked=new Set((b.data||[]).map(x=>x.blocked));
   $("auth").hidden=true;$("app").hidden=false;$("nav").hidden=false;
@@ -233,6 +255,38 @@ function loadMe(){
   $("myname").textContent=mp.name;
   const a=$("myav");a.innerHTML="";a.appendChild(avatar(Object.assign({},mp,{last_seen:new Date().toISOString()})));
   $("cv").style.backgroundImage=mp.cover_url?"url("+mp.cover_url+")":"";
+  refreshMe();
+}
+async function refreshMe(){
+  const {data}=await sb.from("profiles").select("*").eq("id",me.id).single();
+  if(data){mp=data;$("coins").textContent=mp.coins}
+  const t=await sb.from("topups").select("*").order("created_at",{ascending:false}).limit(5);
+  const st={pending:"சரிபார்ப்பில்",approved:"சேர்க்கப்பட்டது",rejected:"நிராகரிக்கப்பட்டது"};
+  $("mytop").textContent=(t.data||[]).map(x=>"₹"+x.amount_rs+": "+(st[x.status]||x.status)).join(" | ");
+}
+$("proof").onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  const a=parseInt($("amt").value,10);
+  if(!a||a<1||a>10000){e.target.value="";return toast("முதலில் செலுத்திய தொகையை எழுதுங்கள்")}
+  try{
+    const url=await upload(f);
+    const {error}=await sb.from("topups").insert({user_id:me.id,amount_rs:a,proof_url:url});
+    if(error)throw error;
+    toast("அனுப்பப்பட்டது. சரிபார்த்த பின் நாணயம் சேரும்");refreshMe();
+  }catch(err){toast(err.message)}
+  e.target.value="";
+};
+async function openGifts(){
+  const g=$("gifts");if(!g.hidden){g.hidden=true;return}
+  const {data}=await sb.from("gifts").select("*").order("price");
+  g.innerHTML="";
+  (data||[]).forEach(x=>{const b=document.createElement("button");b.className="lamp";b.textContent=x.label+" · "+x.price+"🪙";b.onclick=()=>sendGift(x.id);g.appendChild(b)});
+  g.hidden=false;
+}
+async function sendGift(id){
+  const {error}=await sb.rpc("send_gift",{to_user:peer.id,gift_id:id});
+  if(error)return toast(error.message.includes("coins")?"நாணயம் போதவில்லை":"அனுப்ப முடியவில்லை");
+  $("gifts").hidden=true;pullChat();refreshMe();
 }
 async function saveName(){
   const n=$("newname").value.trim();
@@ -253,6 +307,7 @@ $("pf").onchange=async e=>{
   e.target.value="";
 };
 
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 start();
 </script>
 </body>
